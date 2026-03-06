@@ -16,6 +16,11 @@ class ApiCalls:
         self.playlist_id = "60QjB7v7V8If58q661ZzOj"
         print("api calls object initialized")
 
+
+    def _chunked(self, items, chunk_size):
+        for i in range(0, len(items), chunk_size):
+            yield items[i:i + chunk_size]
+
     
     # Get Current User's Playlists Api Call
     # Alle eigenen und gespeicherten Playlists sehen
@@ -95,17 +100,29 @@ class ApiCalls:
     # Nimmt als argument eine Liste von song dicts
     def remove_songs_from_playlist(self, songs_to_remove, playlist_id):
         print(songs_to_remove)
+        if len(songs_to_remove) == 0:
+            print("no songs to remove")
+            return []
+
         url = "https://api.spotify.com/v1/playlists/" + playlist_id + "/tracks"
         headers = {
             "Authorization": "Bearer " + self.access_token,
             "Content-Type": "application/json"
         }
-        json_song_dicts = json.dumps(songs_to_remove)
-        data = '{"tracks": ' + json_song_dicts + '}'
-        r = requests.delete(url=url, headers=headers, data=data)
-        print("Status Code Song Removal: " + str(r.status_code))
-        print(r.content)
-        return r.content
+
+        responses = []
+        for song_chunk in self._chunked(songs_to_remove, 100):
+            track_refs = []
+            for song in song_chunk:
+                track_refs.append({"uri": song["uri"]})
+
+            data = json.dumps({"tracks": track_refs})
+            r = requests.delete(url=url, headers=headers, data=data)
+            print("Status Code Song Removal: " + str(r.status_code))
+            print(r.content)
+            responses.append(r.content)
+
+        return responses
 
 
     # Funktion, um Favorite check auf eine Liste von song_dicts zu machen, gibt Liste mit Boolean Werten aus
@@ -143,13 +160,21 @@ class ApiCalls:
     
     # Funktion, die eine Liste von track uris einer Playlist hinzufügt
     def add_tracks(self, songs_to_add, playlist_id):
+        if len(songs_to_add) == 0:
+            print("no songs to add")
+            return []
+
         url = f"https://api.spotify.com/v1/playlists/{playlist_id}/tracks"
         headers = {
             "Authorization": "Bearer " + self.access_token,
             "Content-Type": "application/json"
         }
-        json = {
-            "uris": songs_to_add
-        }
-        r = requests.post(url=url, headers=headers, json=json)
-        return r.content
+        responses = []
+        for song_chunk in self._chunked(songs_to_add, 100):
+            json = {
+                "uris": song_chunk
+            }
+            r = requests.post(url=url, headers=headers, json=json)
+            responses.append(r.content)
+
+        return responses
